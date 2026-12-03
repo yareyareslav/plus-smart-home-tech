@@ -10,6 +10,7 @@ import ru.yandex.practicum.kafka.telemetry.event.HubEventAvro;
 import ru.yandex.practicum.kafka.telemetry.event.SensorEventAvro;
 
 import java.util.Properties;
+import java.util.concurrent.ExecutionException;
 
 @Component
 public class KafkaEventProducer implements EventProducer {
@@ -30,16 +31,23 @@ public class KafkaEventProducer implements EventProducer {
     @Override
     public void sendSensorEvent(SensorEventAvro event) {
         ProducerRecord<String, SensorEventAvro> record = new ProducerRecord<>(sensorsTopic, event);
-        try(Producer<String, SensorEventAvro> producer = new KafkaProducer<>(config)) {
-            producer.send(record);
-        }
+        send(record);
     }
 
     @Override
     public void sendHubEvent(HubEventAvro event) {
         ProducerRecord<String, HubEventAvro> record = new ProducerRecord<>(hubsTopic, event);
-        try(Producer<String, HubEventAvro> producer = new KafkaProducer<>(config)) {
-            producer.send(record);
+        send(record);
+    }
+
+    private <T> void send(ProducerRecord<String, T> record) {
+        try (Producer<String, T> producer = new KafkaProducer<>(config)) {
+            producer.send(record).get();
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while publishing event", exception);
+        } catch (ExecutionException exception) {
+            throw new IllegalStateException("Failed to publish event", exception.getCause());
         }
     }
 }

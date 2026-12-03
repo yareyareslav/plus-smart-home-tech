@@ -44,12 +44,13 @@ services:
       POSTGRES_DB: telemetry_analyzer
     volumes:
       - ./docker/init-databases.sql:/docker-entrypoint-initdb.d/init.sql
+      - postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: pg_isready -q -d $$POSTGRES_DB -U $$POSTGRES_USER
       timeout: 5s
       interval: 5s
       retries: 10
-    #    volumes:
-    #      - postgres:/data/postgres
     ports:
       - "5432:5432"
+volumes:
+  postgres-data:
