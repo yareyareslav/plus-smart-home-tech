@@ -25,6 +25,7 @@ import ru.yandex.practicum.kafka.telemetry.event.ScenarioConditionAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ScenarioRemovedEventAvro;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -79,7 +80,10 @@ public class HubEventService {
         sensors.findByIdAndHubId(sensorId, hubId).ifPresent(sensor -> {
             var ids = Stream.concat(scenarioConditions.findScenarioIdsBySensorId(sensorId).stream(),
                     scenarioActions.findScenarioIdsBySensorId(sensorId).stream()).distinct().toList();
-            scenarios.findAllById(ids).forEach(this::deleteScenario);
+            if (!ids.isEmpty()) {
+                deleteDetails(ids);
+                scenarios.deleteAllByIdInBatch(ids);
+            }
             sensors.delete(sensor);
         });
     }
@@ -107,17 +111,25 @@ public class HubEventService {
         });
 
         Scenario scenario = scenarios.findByHubIdAndName(hubId, name).orElseGet(() ->
-                scenarios.saveAndFlush(new Scenario(hubId, name)));
-        deleteDetails(scenario);
-        for (var source : event.getConditions()) {
-            Condition condition = conditions.saveAndFlush(new Condition(source.getType(), source.getOperation(),
-                    conditionValue(source)));
-            scenarioConditions.save(new ScenarioCondition(scenario, devices.get(source.getSensorId()), condition));
+                scenarios.save(new Scenario(hubId, name)));
+        deleteDetails(List.of(scenario.getId()));
+        List<Condition> newConditions = conditions.saveAll(event.getConditions().stream()
+                .map(source -> new Condition(source.getType(), source.getOperation(), conditionValue(source)))
+                .toList());
+        List<Action> newActions = actions.saveAll(event.getActions().stream()
+                .map(source -> new Action(source.getType(), source.getValue())).toList());
+        List<ScenarioCondition> conditionLinks = new ArrayList<>();
+        for (int i = 0; i < newConditions.size(); i++) {
+            conditionLinks.add(new ScenarioCondition(scenario,
+                    devices.get(event.getConditions().get(i).getSensorId()), newConditions.get(i)));
         }
-        for (var source : event.getActions()) {
-            Action action = actions.saveAndFlush(new Action(source.getType(), source.getValue()));
-            scenarioActions.save(new ScenarioAction(scenario, devices.get(source.getSensorId()), action));
+        List<ScenarioAction> actionLinks = new ArrayList<>();
+        for (int i = 0; i < newActions.size(); i++) {
+            actionLinks.add(new ScenarioAction(scenario,
+                    devices.get(event.getActions().get(i).getSensorId()), newActions.get(i)));
         }
+        scenarioConditions.saveAll(conditionLinks);
+        scenarioActions.saveAll(actionLinks);
     }
 
     private static int conditionValue(ScenarioConditionAvro condition) {
@@ -134,22 +146,22 @@ public class HubEventService {
     }
 
     private void deleteScenario(Scenario scenario) {
-        deleteDetails(scenario);
-        scenarios.delete(scenario);
-        scenarios.flush();
+        List<Long> ids = List.of(scenario.getId());
+        deleteDetails(ids);
+        scenarios.deleteAllByIdInBatch(ids);
     }
 
-    private void deleteDetails(Scenario scenario) {
-        var conditionLinks = scenarioConditions.findAllByScenarioIds(List.of(scenario.getId()));
-        var actionLinks = scenarioActions.findAllByScenarioIds(List.of(scenario.getId()));
-        scenarioConditions.deleteAll(conditionLinks);
-        scenarioActions.deleteAll(actionLinks);
-        scenarioConditions.flush();
-        scenarioActions.flush();
-        conditions.deleteAll(conditionLinks.stream().map(ScenarioCondition::getCondition).toList());
-        actions.deleteAll(actionLinks.stream().map(ScenarioAction::getAction).toList());
-        conditions.flush();
-        actions.flush();
+    private void deleteDetails(List<Long> scenarioIds) {
+        var conditionIds = scenarioConditions.findConditionIdsByScenarioIds(scenarioIds);
+        var actionIds = scenarioActions.findActionIdsByScenarioIds(scenarioIds);
+        scenarioConditions.deleteByScenarioIds(scenarioIds);
+        scenarioActions.deleteByScenarioIds(scenarioIds);
+        if (!conditionIds.isEmpty()) {
+            conditions.deleteAllByIdInBatch(conditionIds);
+        }
+        if (!actionIds.isEmpty()) {
+            actions.deleteAllByIdInBatch(actionIds);
+        }
     }
 
     private static String required(String value) {

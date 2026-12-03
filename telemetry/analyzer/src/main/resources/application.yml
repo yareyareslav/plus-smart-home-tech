@@ -9,6 +9,11 @@ spring:
     password: ${ANALYZER_DB_PASSWORD:12345}
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
     hibernate:
       ddl-auto: validate
   flyway:

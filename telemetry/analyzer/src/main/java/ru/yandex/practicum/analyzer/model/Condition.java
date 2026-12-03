@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import ru.yandex.practicum.kafka.telemetry.event.ConditionOperationAvro;
 import ru.yandex.practicum.kafka.telemetry.event.ConditionTypeAvro;
@@ -15,7 +16,8 @@ import ru.yandex.practicum.kafka.telemetry.event.ConditionTypeAvro;
 @Table(name = "conditions")
 public class Condition {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "condition_ids")
+    @SequenceGenerator(name = "condition_ids", sequenceName = "conditions_id_seq", allocationSize = 50)
     private Long id;
 
     @Enumerated(EnumType.STRING)

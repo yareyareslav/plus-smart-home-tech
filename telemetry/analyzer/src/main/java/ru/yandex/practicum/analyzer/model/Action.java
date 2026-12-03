@@ -7,6 +7,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import ru.yandex.practicum.kafka.telemetry.event.ActionTypeAvro;
 
@@ -14,7 +15,8 @@ import ru.yandex.practicum.kafka.telemetry.event.ActionTypeAvro;
 @Table(name = "actions")
 public class Action {
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "action_ids")
+    @SequenceGenerator(name = "action_ids", sequenceName = "actions_id_seq", allocationSize = 50)
     private Long id;
 
     @Enumerated(EnumType.STRING)
