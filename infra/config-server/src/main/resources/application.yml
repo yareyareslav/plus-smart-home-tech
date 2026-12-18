@@ -9,6 +9,8 @@ spring:
         native:
           searchLocations:
             - classpath:config/telemetry/{application}
+            - classpath:config-repo
+            - classpath:config-repo/commerce
 server:
   port: 8888
 eureka:
