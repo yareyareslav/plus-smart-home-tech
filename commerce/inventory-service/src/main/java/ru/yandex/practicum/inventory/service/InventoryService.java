@@ -7,6 +7,7 @@ import ru.yandex.practicum.inventory.dto.*;
 import ru.yandex.practicum.inventory.entity.Inventory;
 import ru.yandex.practicum.inventory.exception.InsufficientStockException;
 import ru.yandex.practicum.inventory.exception.NotFoundException;
+import ru.yandex.practicum.inventory.mapper.InventoryMapper;
 import ru.yandex.practicum.inventory.repository.InventoryRepository;
 import java.util.List;
 
@@ -17,11 +18,11 @@ public class InventoryService {
     private final InventoryRepository repository;
 
     public List<InventoryDto> all() {
-        return repository.findAll().stream().map(this::toDto).toList();
+        return repository.findAll().stream().map(InventoryMapper::toDto).toList();
     }
 
     public InventoryDto get(Long productId) {
-        return toDto(requireInventory(productId));
+        return InventoryMapper.toDto(requireInventory(productId));
     }
 
     @Transactional
@@ -32,7 +33,7 @@ public class InventoryService {
         Inventory inventory = new Inventory();
         inventory.setProductId(request.productId());
         inventory.setQuantity(request.quantity());
-        return toDto(repository.saveAndFlush(inventory));
+        return InventoryMapper.toDto(repository.saveAndFlush(inventory));
     }
 
     @Transactional
@@ -43,7 +44,7 @@ public class InventoryService {
         }
         inventory.setQuantity(request.quantity());
         repository.flush();
-        return toDto(inventory);
+        return InventoryMapper.toDto(inventory);
     }
 
     @Transactional
@@ -60,10 +61,5 @@ public class InventoryService {
     private Inventory requireInventory(Long productId) {
         return repository.findByProductId(productId)
                 .orElseThrow(() -> new NotFoundException("Складская запись не найдена: " + productId));
-    }
-
-    private InventoryDto toDto(Inventory inventory) {
-        return new InventoryDto(inventory.getId(), inventory.getProductId(), inventory.getQuantity(),
-                inventory.getReservedQuantity(), inventory.getAvailableQuantity());
     }
 }

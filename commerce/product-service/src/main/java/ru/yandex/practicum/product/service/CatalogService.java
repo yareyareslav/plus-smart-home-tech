@@ -7,6 +7,8 @@ import ru.yandex.practicum.product.dto.*;
 import ru.yandex.practicum.product.entity.Category;
 import ru.yandex.practicum.product.entity.Product;
 import ru.yandex.practicum.product.exception.NotFoundException;
+import ru.yandex.practicum.product.mapper.CategoryMapper;
+import ru.yandex.practicum.product.mapper.ProductMapper;
 import ru.yandex.practicum.product.repository.CategoryRepository;
 import ru.yandex.practicum.product.repository.ProductRepository;
 import java.util.List;
@@ -19,11 +21,11 @@ public class CatalogService {
     private final ProductRepository products;
 
     public List<CategoryDto> categories() {
-        return categories.findAll().stream().map(this::toDto).toList();
+        return categories.findAll().stream().map(CategoryMapper::toDto).toList();
     }
 
     public CategoryDto category(Long id) {
-        return toDto(requireCategory(id));
+        return CategoryMapper.toDto(requireCategory(id));
     }
 
     @Transactional
@@ -31,24 +33,24 @@ public class CatalogService {
         Category category = new Category();
         category.setName(request.name());
         category.setDescription(request.description());
-        return toDto(categories.save(category));
+        return CategoryMapper.toDto(categories.save(category));
     }
 
     public List<ProductDto> products() {
-        return products.findByActiveTrue().stream().map(this::toDto).toList();
+        return products.findByActiveTrue().stream().map(ProductMapper::toDto).toList();
     }
 
     public ProductDto product(Long id) {
-        return toDto(requireProduct(id));
+        return ProductMapper.toDto(requireProduct(id));
     }
 
     public List<ProductDto> byCategory(Long categoryId) {
         requireCategory(categoryId);
-        return products.findByCategoryIdAndActiveTrue(categoryId).stream().map(this::toDto).toList();
+        return products.findByCategoryIdAndActiveTrue(categoryId).stream().map(ProductMapper::toDto).toList();
     }
 
     public List<ProductDto> search(String query) {
-        return products.findByActiveTrueAndNameContainingIgnoreCase(query).stream().map(this::toDto).toList();
+        return products.findByActiveTrueAndNameContainingIgnoreCase(query).stream().map(ProductMapper::toDto).toList();
     }
 
     @Transactional
@@ -61,7 +63,7 @@ public class CatalogService {
         if (request.categoryId() != null) {
             product.setCategory(requireCategory(request.categoryId()));
         }
-        return toDto(products.save(product));
+        return ProductMapper.toDto(products.save(product));
     }
 
     @Transactional
@@ -88,7 +90,7 @@ public class CatalogService {
         if (request.active() != null) {
             product.setActive(request.active());
         }
-        return toDto(product);
+        return ProductMapper.toDto(product);
     }
 
     private Category requireCategory(Long id) {
@@ -97,15 +99,5 @@ public class CatalogService {
 
     private Product requireProduct(Long id) {
         return products.findById(id).orElseThrow(() -> new NotFoundException("Товар не найден: " + id));
-    }
-
-    private CategoryDto toDto(Category category) {
-        return new CategoryDto(category.getId(), category.getName(), category.getDescription());
-    }
-
-    private ProductDto toDto(Product product) {
-        return new ProductDto(product.getId(), product.getName(), product.getDescription(), product.getPrice(),
-                product.getCategory() == null ? null : toDto(product.getCategory()),
-                product.getImageUrl(), product.isActive());
     }
 }
