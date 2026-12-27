@@ -1,0 +1,24 @@
+server:
+  port: 8080
+
+spring:
+  cloud:
+    gateway:
+      routes:
+        - id: shopping-cart
+          uri: lb://shopping-cart
+          predicates:
+            - Path=/shopping-cart,/shopping-cart/**
+        - id: shopping-store
+          uri: lb://shopping-store
+          predicates:
+            - Path=/shopping-store,/shopping-store/**
+          filters:
+            - name: PrefixPath
+              args:
+                prefix: /api/v1
+            - name: Retry
+              args:
+                retries: 3
+                statuses: NOT_FOUND
+                methods: GET
