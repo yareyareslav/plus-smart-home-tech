@@ -30,6 +30,8 @@ import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN;
 import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS;
 import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD;
 import static org.springframework.http.HttpHeaders.ORIGIN;
+import static org.springframework.http.HttpHeaders.SET_COOKIE;
+import static org.springframework.http.HttpHeaders.WWW_AUTHENTICATE;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -63,7 +65,7 @@ class GatewayRoutingTest {
     @CsvSource({"/api/orders,first", "/api/orders/42,first", "/api/inventory,second",
             "/api/inventory/42,second"})
     void routesToTheCorrectServiceWithoutRewritingPaths(String path, String instance) {
-        client.get().uri(path + "?query=lamp").exchange()
+        client.get().uri(path + "?query=lamp").headers(headers -> headers.setBasicAuth("anna", "anna")).exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.path").isEqualTo(path)
@@ -92,7 +94,8 @@ class GatewayRoutingTest {
 
     @Test
     void limitsRetriesWhenServiceRemainsUnavailable() {
-        client.get().uri("/api/orders/unavailable").exchange().expectStatus().isEqualTo(503);
+        client.get().uri("/api/orders/unavailable").headers(headers -> headers.setBasicAuth("ivan", "ivan"))
+                .exchange().expectStatus().isEqualTo(503);
         assertThat(attempts("/api/orders/unavailable")).isEqualTo(3);
     }
 
@@ -100,6 +103,7 @@ class GatewayRoutingTest {
     @ValueSource(strings = {"POST", "PUT", "PATCH", "DELETE"})
     void neverRetriesWriteRequests(String method) {
         client.method(HttpMethod.valueOf(method)).uri("/api/inventory/unavailable")
+                .headers(headers -> headers.setBasicAuth("anna", "anna"))
                 .contentType(APPLICATION_JSON).bodyValue("{\"quantity\":1}")
                 .exchange().expectStatus().isEqualTo(503);
         assertThat(attempts("/api/inventory/unavailable")).isEqualTo(1);
@@ -110,6 +114,74 @@ class GatewayRoutingTest {
     void doesNotRetryPermanentErrors(String path, int status) {
         client.get().uri(path).exchange().expectStatus().isEqualTo(status);
         assertThat(attempts(path)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/products", "/api/categories", "/api/inventory"})
+    void catalogReadsArePublic(String path) {
+        client.get().uri(path).exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void orderCreationRequiresValidBasicCredentialsOnEachRequest() {
+        client.post().uri("/api/orders").header(ORIGIN, "http://localhost:3000").exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().exists(WWW_AUTHENTICATE)
+                .expectHeader().valueEquals(ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:3000")
+                .expectHeader().doesNotExist(SET_COOKIE);
+        client.post().uri("/api/orders").headers(headers -> headers.setBasicAuth("ivan", "wrong"))
+                .exchange().expectStatus().isUnauthorized();
+        assertThat(ATTEMPTS).isEmpty();
+
+        for (String username : new String[]{"ivan", "anna"}) {
+            client.post().uri("/api/orders").headers(headers -> headers.setBasicAuth(username, username)).exchange()
+                    .expectStatus().isOk()
+                    .expectHeader().doesNotExist(SET_COOKIE);
+        }
+        client.post().uri("/api/orders").exchange().expectStatus().isUnauthorized();
+        assertThat(attempts("/api/orders")).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/orders/42", "/api/orders/by-email?email=ivan@example.com"})
+    void orderDetailsRequireUserRole(String path) {
+        client.get().uri(path).exchange().expectStatus().isUnauthorized();
+        assertThat(ATTEMPTS).isEmpty();
+        client.get().uri(path).headers(headers -> headers.setBasicAuth("ivan", "ivan"))
+                .exchange().expectStatus().isOk();
+    }
+
+    @Test
+    void listingAllOrdersRequiresAdminRole() {
+        client.get().uri("/api/orders").headers(headers -> headers.setBasicAuth("ivan", "ivan"))
+                .exchange().expectStatus().isForbidden();
+        assertThat(ATTEMPTS).isEmpty();
+        client.get().uri("/api/orders").headers(headers -> headers.setBasicAuth("anna", "anna"))
+                .exchange().expectStatus().isOk();
+        assertThat(attempts("/api/orders")).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PATCH,/api/products/42", "POST,/api/categories", "PUT,/api/inventory",
+            "POST,/api/inventory/reserve", "DELETE,/api/products/42"})
+    void catalogWritesRequireAdminRole(String method, String path) {
+        client.method(HttpMethod.valueOf(method)).uri(path)
+                .headers(headers -> headers.setBasicAuth("ivan", "ivan"))
+                .exchange().expectStatus().isForbidden();
+        assertThat(ATTEMPTS).isEmpty();
+        client.method(HttpMethod.valueOf(method)).uri(path)
+                .headers(headers -> headers.setBasicAuth("anna", "anna"))
+                .exchange().expectStatus().isOk();
+        assertThat(attempts(path)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,/unknown", "GET,/api/orders/42/items", "PUT,/api/orders/42", "HEAD,/api/products"})
+    void routesOutsideTheAccessRulesAreForbiddenEvenForAdmin(String method, String path) {
+        client.method(HttpMethod.valueOf(method)).uri(path)
+                .headers(headers -> headers.setBasicAuth("anna", "anna"))
+                .exchange().expectStatus().isForbidden();
+        assertThat(ATTEMPTS).isEmpty();
     }
 
     @Test
