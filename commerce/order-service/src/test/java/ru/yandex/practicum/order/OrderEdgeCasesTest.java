@@ -13,12 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-class OrderEdgeCasesTest {
+class OrderEdgeCasesTest extends OrderServiceTestSupport {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
 
     @Test
     void orderPersistsSnapshotAndCalculatesDecimalTotal() throws Exception {
+        product(987654321L, "Snapshot A", "0.10");
+        product(987654322L, "Snapshot B", "0.20");
         String response = mvc.perform(post("/api/orders").contentType(APPLICATION_JSON).content("""
                 {"customerName":"Buyer","customerEmail":"edge@example.com","items":[
                   {"productId":987654321,"productName":"Snapshot A","quantity":3,"price":0.10},

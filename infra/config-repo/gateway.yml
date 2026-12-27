@@ -4,21 +4,51 @@ server:
 spring:
   cloud:
     gateway:
+      httpclient:
+        connect-timeout: 1000
+        response-timeout: 5s
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173,http://localhost:8080}
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - Content-Type
+              - Authorization
+              - Accept
+            maxAge: 3600
+      default-filters:
+        - name: Retry
+          args:
+            retries: 2
+            methods: GET
+            series: []
+            statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+            exceptions:
+              - java.io.IOException
+              - java.util.concurrent.TimeoutException
+            backoff:
+              firstBackoff: 100ms
+              maxBackoff: 500ms
+              factor: 2
+              basedOnPreviousValue: false
       routes:
-        - id: shopping-cart
-          uri: lb://shopping-cart
+        - id: order-service
+          uri: lb://order-service
           predicates:
-            - Path=/shopping-cart,/shopping-cart/**
-        - id: shopping-store
-          uri: lb://shopping-store
+            - Path=/api/orders,/api/orders/**
+        - id: product-service
+          uri: lb://product-service
           predicates:
-            - Path=/shopping-store,/shopping-store/**
-          filters:
-            - name: PrefixPath
-              args:
-                prefix: /api/v1
-            - name: Retry
-              args:
-                retries: 3
-                statuses: NOT_FOUND
-                methods: GET
+            - Path=/api/products,/api/products/**,/api/categories,/api/categories/**
+        - id: inventory-service
+          uri: lb://inventory-service
+          predicates:
+            - Path=/api/inventory,/api/inventory/**

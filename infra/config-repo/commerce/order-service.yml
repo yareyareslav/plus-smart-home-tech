@@ -1,6 +1,15 @@
 server:
   port: 0
 spring:
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          default:
+            connectTimeout: 1000
+            readTimeout: 2000
   datasource:
     url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5432/order_db}
     username: ${DB_USER:dbuser}
@@ -12,3 +21,27 @@ spring:
   sql:
     init:
       mode: never
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 2
+        ignoreExceptions:
+          - ru.yandex.practicum.order.exception.NotFoundException
+          - ru.yandex.practicum.order.exception.OrderConflictException
+          - java.lang.IllegalArgumentException
+    instances:
+      product-service:
+        baseConfig: default
+      inventory-service:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 3s
+        cancelRunningFuture: true
