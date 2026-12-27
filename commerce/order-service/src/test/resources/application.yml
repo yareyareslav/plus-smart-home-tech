@@ -1,4 +1,9 @@
-# Тестовая конфигурация: H2 вместо PostgreSQL.
+spring:
+  config:
+    import: file:../../infra/config-repo/commerce/order-service.yml
+
+---
+
 spring:
   cloud:
     config:

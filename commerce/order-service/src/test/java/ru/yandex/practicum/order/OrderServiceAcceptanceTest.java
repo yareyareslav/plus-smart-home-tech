@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest
 @AutoConfigureMockMvc
 @SuppressWarnings("unchecked")
-class OrderServiceAcceptanceTest {
+class OrderServiceAcceptanceTest extends OrderServiceTestSupport {
 
     @Autowired
     private MockMvc mvc;
@@ -33,6 +33,8 @@ class OrderServiceAcceptanceTest {
 
     @Test
     void shouldCreateOrderStoreProductSnapshotAndFindOrderByIdAndEmail() throws Exception {
+        product(1L, "Acceptance Smart Lamp", "3490.00");
+        product(2L, "Acceptance Smart Plug", "1290.00");
         CreateOrderRequest request = new CreateOrderRequest(
                 "Acceptance Buyer",
                 "acceptance-buyer@example.com",
@@ -56,13 +58,13 @@ class OrderServiceAcceptanceTest {
                 .as("На текущем этапе новый заказ должен сохраняться в статусе CREATED")
                 .isEqualTo("CREATED");
         assertThat(asDecimal(created.get("totalPrice")))
-                .as("order-service должен сам рассчитывать totalPrice по снимку товаров из запроса")
+                .as("order-service должен рассчитывать totalPrice по данным каталога")
                 .isEqualByComparingTo("8270.00");
         assertThat((List<?>) created.get("items"))
                 .as("Заказ должен хранить позиции заказа")
                 .hasSize(2)
                 .anySatisfy(item -> assertThat((Map<String, Object>) item)
-                        .as("Позиция заказа должна хранить снимок названия и цены товара из запроса")
+                        .as("Позиция заказа должна хранить снимок названия и цены товара из каталога")
                         .containsEntry("productName", "Acceptance Smart Lamp"));
 
         MvcResult byIdResponse = mvc.perform(get("/api/orders/{id}", orderId)).andReturn();

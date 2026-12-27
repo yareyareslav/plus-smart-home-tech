@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: gateway
+  config:
+    import: file:../../infra/config-repo/gateway.yml
+  cloud:
+    config:
+      enabled: false
+    loadbalancer:
+      cache:
+        enabled: false
+
+server:
+  port: 0
+
+eureka:
+  client:
+    enabled: false

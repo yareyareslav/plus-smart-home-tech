@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.open-in-view=false",
         "spring.jpa.properties.hibernate.generate_statistics=true"
 })
-class OrderQueryTest {
+class OrderQueryTest extends OrderServiceTestSupport {
     @Autowired private OrderService orders;
     @Autowired private OrderRepository repository;
     @Autowired private EntityManagerFactory entityManagerFactory;

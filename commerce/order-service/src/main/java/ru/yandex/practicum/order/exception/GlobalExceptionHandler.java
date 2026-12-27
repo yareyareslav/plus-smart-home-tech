@@ -2,7 +2,9 @@ package ru.yandex.practicum.order.exception;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -24,6 +26,30 @@ public class GlobalExceptionHandler {
     public ErrorResponse handleNotFound(NotFoundException e) {
         log.warn("Ресурс не найден: {}", e.getMessage());
         return new ErrorResponse(HttpStatus.NOT_FOUND.value(), e.getMessage());
+    }
+
+    @ExceptionHandler(OrderConflictException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public ErrorResponse handleConflict(OrderConflictException e) {
+        return new ErrorResponse(HttpStatus.CONFLICT.value(), e.getMessage());
+    }
+
+    @ExceptionHandler(NoFallbackAvailableException.class)
+    public ResponseEntity<ErrorResponse> handleDependencyFailure(NoFallbackAvailableException e) {
+        Throwable cause = e.getCause();
+        if (cause instanceof NotFoundException notFound) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(handleNotFound(notFound));
+        }
+        if (cause instanceof OrderConflictException conflict) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(handleConflict(conflict));
+        }
+        if (cause instanceof IllegalArgumentException invalidRequest) {
+            return ResponseEntity.badRequest().body(handleIllegalArgument(invalidRequest));
+        }
+        log.warn("Зависимый сервис недоступен", e);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                        "Сервис каталога или склада временно недоступен"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
